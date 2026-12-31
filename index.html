@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reserva de equipamentos</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#f4f6f8; color:#1f2933; margin:0; padding:16px; }
+  main { max-width:560px; margin:auto; }
+  section { background:#fff; border-radius:12px; padding:20px; margin-bottom:16px; box-shadow:0 1px 4px #0001; }
+  h1 { font-size:1.4rem; } h2 { font-size:1.1rem; margin-top:0; }
+  label { display:block; margin:12px 0 4px; }
+  input:not([type=checkbox]), textarea { width:100%; box-sizing:border-box; padding:10px; font:inherit; border:1px solid #cbd2d9; border-radius:8px; }
+  fieldset { border:0; padding:0; margin:12px 0 0; } legend { padding:0; }
+  fieldset label { margin:6px 0; }
+  button { width:100%; margin-top:16px; padding:12px; font:inherit; font-weight:600; border:0; border-radius:8px; background:#1a73e8; color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; }
+  #aviso { margin-top:12px; font-weight:600; }
+  li { margin-bottom:8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reserva de equipamentos</h1>
+  <section>
+    <h2>Nova reserva</h2>
+    <form id="form">
+      <label for="nome">Seu nome</label>
+      <input id="nome" required maxlength="60">
+      <fieldset><legend>Equipamentos</legend><div id="lista">Carregando...</div></fieldset>
+      <label for="inicio">De</label><input id="inicio" type="date" required>
+      <label for="fim">Até</label><input id="fim" type="date" required>
+      <label for="obs">Observações (opcional)</label><textarea id="obs" rows="2" maxlength="300"></textarea>
+      <div id="campoCodigo" hidden><label for="codigo">Código do laboratório</label><input id="codigo"></div>
+      <button id="botao" disabled>Reservar</button>
+      <div id="aviso" role="status"></div>
+    </form>
+  </section>
+  <section>
+    <h2>Próximas reservas</h2>
+    <ul id="reservas"><li>Carregando...</li></ul>
+  </section>
+</main>
+<script>
+const URL_SCRIPT = 'COLE_A_URL_DO_APP_DA_WEB'; // termina em /exec
+
+const $ = id => document.getElementById(id);
+const br = d => d.split('-').reverse().join('/');
+
+async function carregar() {
+  try {
+    const d = await (await fetch(URL_SCRIPT)).json();
+    if (!$('lista').querySelector('input')) {
+      $('lista').textContent = '';
+      d.equipamentos.forEach(eq => {
+        const l = document.createElement('label');
+        const c = document.createElement('input');
+        c.type = 'checkbox'; c.value = eq;
+        l.append(c, ' ' + eq);
+        $('lista').append(l);
+      });
+    }
+    $('campoCodigo').hidden = !d.pedeCodigo;
+    $('reservas').textContent = '';
+    d.reservas.forEach(r => {
+      const li = document.createElement('li');
+      const quando = r.inicio === r.fim ? br(r.inicio) : br(r.inicio) + ' a ' + br(r.fim);
+      li.textContent = quando + ': ' + r.titulo;
+      $('reservas').append(li);
+    });
+    if (!d.reservas.length) $('reservas').textContent = 'Nenhuma reserva nos próximos 90 dias.';
+    $('botao').disabled = false;
+  } catch (e) {
+    $('aviso').textContent = 'Não foi possível carregar a agenda. Recarregue a página.';
+  }
+}
+
+$('inicio').addEventListener('change', () => {
+  $('fim').min = $('inicio').value;
+  if (!$('fim').value || $('fim').value < $('inicio').value) $('fim').value = $('inicio').value;
+});
+
+$('form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const equipamentos = [...$('lista').querySelectorAll('input:checked')].map(c => c.value);
+  if (!equipamentos.length) { $('aviso').textContent = 'Marque ao menos um equipamento.'; return; }
+  $('botao').disabled = true;
+  $('aviso').textContent = 'Enviando...';
+  try {
+    // text/plain evita o bloqueio de CORS no Apps Script
+    const resp = await (await fetch(URL_SCRIPT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ nome: $('nome').value, equipamentos, inicio: $('inicio').value,
+        fim: $('fim').value, obs: $('obs').value, codigo: $('codigo').value })
+    })).json();
+    $('aviso').textContent = resp.ok ? 'Reserva confirmada!' : resp.erro;
+    if (resp.ok) $('form').reset();
+  } catch (e) {
+    $('aviso').textContent = 'Sem resposta. Confira na lista abaixo antes de tentar de novo.';
+  }
+  await carregar();
+});
+
+carregar();
+</script>
+</body>
+</html>
